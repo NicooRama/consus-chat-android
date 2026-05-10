@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Consus Chat</string>
+    <string name="hint_message">Message Consus…</string>
+    <string name="settings">Settings</string>
+    <string name="base_url">Base URL</string>
+    <string name="api_key">API key</string>
+    <string name="save">Save</string>
+    <string name="record">Record</string>
+    <string name="stop">Stop</string>
+    <string name="send">Send</string>
+    <string name="new_chat">New chat</string>
+    <string name="error_no_settings">Set base URL and API key in Settings to start.</string>
+    <string name="permission_audio_required">Microphone permission is required to record audio.</string>
+</resources>
