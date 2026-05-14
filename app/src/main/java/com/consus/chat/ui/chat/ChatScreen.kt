@@ -5,6 +5,7 @@ import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,6 +25,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
@@ -57,10 +59,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.consus.chat.audio.AudioRecorder
+import com.consus.chat.data.api.HealthStatus
 import dev.jeziellago.compose.markdowntext.MarkdownText
 import kotlinx.coroutines.launch
 
@@ -89,7 +94,16 @@ fun ChatScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Consus Chat", fontWeight = FontWeight.SemiBold) },
+                title = {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Consus Chat", fontWeight = FontWeight.SemiBold)
+                        Spacer(Modifier.width(10.dp))
+                        HealthDot(
+                            status = state.health,
+                            onClick = { viewModel.refreshHealth() },
+                        )
+                    }
+                },
                 actions = {
                     IconButton(onClick = { viewModel.newChat() }) {
                         Icon(Icons.Default.Add, contentDescription = "New chat")
@@ -190,7 +204,7 @@ private fun MessageBubble(msg: Message) {
                             color = textColor,
                         )
                         Spacer(Modifier.width(8.dp))
-                        Text("Thinking…", color = textColor)
+                        Text(msg.phase ?: "Thinking…", color = textColor)
                     }
                 } else {
                     MarkdownText(
@@ -296,4 +310,29 @@ private fun ChatComposer(
             }
         }
     }
+}
+
+@Composable
+private fun HealthDot(status: HealthStatus, onClick: () -> Unit) {
+    val color = when (status) {
+        HealthStatus.Ok -> Color(0xFF22C55E)
+        HealthStatus.Degraded -> Color(0xFFF59E0B)
+        HealthStatus.Unreachable -> Color(0xFFEF4444)
+        HealthStatus.Checking -> MaterialTheme.colorScheme.onSurfaceVariant
+        HealthStatus.Unknown -> MaterialTheme.colorScheme.outline
+    }
+    val label = when (status) {
+        HealthStatus.Ok -> "API healthy — tap to recheck"
+        HealthStatus.Degraded -> "API degraded — tap to recheck"
+        HealthStatus.Unreachable -> "API unreachable — tap to recheck"
+        HealthStatus.Checking -> "Checking API…"
+        HealthStatus.Unknown -> "API status unknown — tap to check"
+    }
+    Box(
+        modifier = Modifier
+            .size(10.dp)
+            .background(color = color, shape = CircleShape)
+            .clickable(onClick = onClick)
+            .semantics { contentDescription = label },
+    )
 }
