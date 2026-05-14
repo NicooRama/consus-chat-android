@@ -1,5 +1,6 @@
 package com.consus.chat.ui.chat
 
+import android.media.MediaPlayer
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.consus.chat.data.SettingsRepository
@@ -7,6 +8,7 @@ import com.consus.chat.data.api.ConsusApi
 import com.consus.chat.data.api.HealthStatus
 import com.consus.chat.data.api.StreamEvent
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -28,6 +30,17 @@ data class Message(
     val streaming: Boolean = false,
     /** Latest narrative progress phrase shown in place of "Thinking…" until the first token arrives. */
     val phase: String? = null,
+    /** Absolute path of the user's recorded audio file (kept in cacheDir until app process dies). */
+    val audioPath: String? = null,
+    /** Duration of the recorded audio in milliseconds, captured at send time. */
+    val audioDurationMs: Int = 0,
+)
+
+data class AudioPlaybackState(
+    val playingMessageId: String? = null,
+    val positionMs: Int = 0,
+    val durationMs: Int = 0,
+    val isPlaying: Boolean = false,
 )
 
 data class ChatUiState(
@@ -36,6 +49,7 @@ data class ChatUiState(
     val error: String? = null,
     val sessionId: String = UUID.randomUUID().toString(),
     val health: HealthStatus = HealthStatus.Unknown,
+    val audio: AudioPlaybackState = AudioPlaybackState(),
 )
 
 class ChatViewModel(
@@ -68,6 +82,7 @@ class ChatViewModel(
 
     fun newChat() {
         streamJob?.cancel()
+        releasePlayer()
         _state.value = ChatUiState()
     }
 
@@ -84,11 +99,122 @@ class ChatViewModel(
 
     fun sendAudio(file: File) {
         if (_state.value.sending) return
+        val durationMs = readAudioDurationMs(file)
         // Show a placeholder user message; the backend transcribes and streams the answer.
-        appendMessage(Message(role = Role.User, content = "🎤 (audio message)"))
+        appendMessage(
+            Message(
+                role = Role.User,
+                content = "",
+                audioPath = file.absolutePath,
+                audioDurationMs = durationMs,
+            )
+        )
         runStream {
             api.streamAudio(file, _state.value.sessionId)
         }
+    }
+
+    private fun readAudioDurationMs(file: File): Int = try {
+        val mp = MediaPlayer().apply { setDataSource(file.absolutePath); prepare() }
+        val d = mp.duration
+        mp.release()
+        d.coerceAtLeast(0)
+    } catch (_: Throwable) {
+        0
+    }
+
+    // ---- Audio playback ------------------------------------------------------------------
+
+    private var player: MediaPlayer? = null
+    private var playerJob: Job? = null
+
+    fun togglePlayback(message: Message) {
+        val path = message.audioPath ?: return
+        val current = _state.value.audio
+        if (current.playingMessageId == message.id && current.isPlaying) {
+            pausePlayback()
+        } else if (current.playingMessageId == message.id && !current.isPlaying) {
+            resumePlayback()
+        } else {
+            startPlayback(message.id, path)
+        }
+    }
+
+    fun seekTo(messageId: String, positionMs: Int) {
+        val current = _state.value.audio
+        if (current.playingMessageId != messageId) return
+        player?.seekTo(positionMs)
+        _state.value = _state.value.copy(audio = current.copy(positionMs = positionMs))
+    }
+
+    private fun startPlayback(messageId: String, path: String) {
+        releasePlayer()
+        val mp = MediaPlayer()
+        player = mp
+        try {
+            mp.setDataSource(path)
+            mp.prepare()
+            mp.setOnCompletionListener {
+                playerJob?.cancel()
+                _state.value = _state.value.copy(
+                    audio = _state.value.audio.copy(
+                        isPlaying = false,
+                        positionMs = 0,
+                    ),
+                )
+            }
+            mp.start()
+            _state.value = _state.value.copy(
+                audio = AudioPlaybackState(
+                    playingMessageId = messageId,
+                    positionMs = 0,
+                    durationMs = mp.duration.coerceAtLeast(0),
+                    isPlaying = true,
+                ),
+            )
+            startProgressTicker()
+        } catch (_: Throwable) {
+            releasePlayer()
+            _state.value = _state.value.copy(audio = AudioPlaybackState(), error = "Could not play audio")
+        }
+    }
+
+    private fun pausePlayback() {
+        player?.takeIf { it.isPlaying }?.pause()
+        playerJob?.cancel()
+        _state.value = _state.value.copy(audio = _state.value.audio.copy(isPlaying = false))
+    }
+
+    private fun resumePlayback() {
+        player?.start() ?: return
+        _state.value = _state.value.copy(audio = _state.value.audio.copy(isPlaying = true))
+        startProgressTicker()
+    }
+
+    private fun startProgressTicker() {
+        playerJob?.cancel()
+        playerJob = viewModelScope.launch {
+            while (true) {
+                val mp = player ?: break
+                if (!mp.isPlaying) break
+                _state.value = _state.value.copy(
+                    audio = _state.value.audio.copy(positionMs = mp.currentPosition),
+                )
+                delay(100)
+            }
+        }
+    }
+
+    private fun releasePlayer() {
+        playerJob?.cancel()
+        playerJob = null
+        try { player?.release() } catch (_: Throwable) {}
+        player = null
+    }
+
+    override fun onCleared() {
+        super.onCleared()
+        releasePlayer()
     }
 
     private fun runStream(producer: () -> kotlinx.coroutines.flow.Flow<StreamEvent>) {

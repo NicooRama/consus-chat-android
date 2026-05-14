@@ -14,5 +14,10 @@ class ConsusApp : Application() {
         super.onCreate()
         settings = SettingsRepository(applicationContext)
         api = ConsusApi(settings)
+        // Audio recordings live only for the lifetime of an app process. Wipe leftovers
+        // from previous launches so the chat never replays audio the user can't see.
+        cacheDir.listFiles { f ->
+            f.isFile && f.name.startsWith("consus_") && f.name.endsWith(".m4a")
+        }?.forEach { it.delete() }
     }
 }

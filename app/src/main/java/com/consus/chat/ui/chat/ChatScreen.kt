@@ -30,6 +30,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.RecordVoiceOver
 import androidx.compose.material.icons.filled.Send
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Stop
@@ -40,6 +43,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
@@ -48,6 +53,7 @@ import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -65,6 +71,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.consus.chat.audio.AudioRecorder
+import com.consus.chat.audio.SpeechTranscriber
 import com.consus.chat.data.api.HealthStatus
 import dev.jeziellago.compose.markdowntext.MarkdownText
 import kotlinx.coroutines.launch
@@ -141,7 +148,12 @@ fun ChatScreen(
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     items(items = state.messages, key = { it.id }) { msg ->
-                        MessageBubble(msg)
+                        MessageBubble(
+                            msg = msg,
+                            audio = state.audio,
+                            onToggleAudio = { viewModel.togglePlayback(msg) },
+                            onSeekAudio = { pos -> viewModel.seekTo(msg.id, pos) },
+                        )
                     }
                 }
             }
@@ -170,7 +182,12 @@ private fun EmptyState() {
 }
 
 @Composable
-private fun MessageBubble(msg: Message) {
+private fun MessageBubble(
+    msg: Message,
+    audio: AudioPlaybackState,
+    onToggleAudio: () -> Unit,
+    onSeekAudio: (Int) -> Unit,
+) {
     val isUser = msg.role == Role.User
     val bubbleColor =
         if (isUser) MaterialTheme.colorScheme.primary
@@ -194,7 +211,17 @@ private fun MessageBubble(msg: Message) {
             modifier = Modifier.padding(horizontal = 4.dp),
         ) {
             Box(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
-                if (isUser) {
+                if (isUser && msg.audioPath != null) {
+                    val isCurrent = audio.playingMessageId == msg.id
+                    AudioPlayerRow(
+                        isPlaying = isCurrent && audio.isPlaying,
+                        positionMs = if (isCurrent) audio.positionMs else 0,
+                        durationMs = if (isCurrent && audio.durationMs > 0) audio.durationMs else msg.audioDurationMs,
+                        tint = textColor,
+                        onToggle = onToggleAudio,
+                        onSeek = onSeekAudio,
+                    )
+                } else if (isUser) {
                     Text(msg.content, color = textColor)
                 } else if (msg.content.isEmpty() && msg.streaming) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -225,18 +252,46 @@ private fun ChatComposer(
 ) {
     val context = LocalContext.current
     val recorder = remember { AudioRecorder(context) }
+    val transcriber = remember { SpeechTranscriber(context) }
     var draft by remember { mutableStateOf("") }
     var recording by remember { mutableStateOf(false) }
-    val scope = rememberCoroutineScope()
+    var transcribing by remember { mutableStateOf(false) }
+    // While transcribing we replace `draft` with the live partial text; we restore the
+    // original prefix when finishing so we don't clobber whatever the user already typed.
+    var draftBeforeTranscribe by remember { mutableStateOf("") }
 
-    val permissionLauncher = rememberLauncherForActivityResult(
+    DisposableEffect(transcriber) {
+        onDispose { transcriber.destroy() }
+    }
+
+    fun startTranscribing() {
+        if (transcribing || recording) return
+        draftBeforeTranscribe = draft
+        transcribing = true
+        transcriber.start(
+            onPartial = { partial ->
+                draft = mergeTranscript(draftBeforeTranscribe, partial)
+            },
+            onFinal = { final ->
+                draft = mergeTranscript(draftBeforeTranscribe, final)
+            },
+            onError = { /* surfaced via end-of-stream; partial draft is preserved */ },
+            onEnd = { transcribing = false },
+        )
+    }
+
+    val recordPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { granted ->
         if (granted && !recording) {
             recording = true
-            scope.launch { runCatching { recorder.start() } }
+            runCatching { recorder.start() }
         }
     }
+
+    val transcribePermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted -> if (granted) startTranscribing() }
 
     Surface(
         tonalElevation = 2.dp,
@@ -257,20 +312,48 @@ private fun ChatComposer(
                 modifier = Modifier
                     .weight(1f)
                     .heightIn(min = 48.dp, max = 160.dp),
-                placeholder = { Text("Message Consus…") },
+                placeholder = { Text(if (transcribing) "Listening…" else "Message Consus…") },
                 colors = TextFieldDefaults.colors(
                     focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
                     unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+                    disabledContainerColor = MaterialTheme.colorScheme.surfaceVariant,
                     focusedIndicatorColor = Color.Transparent,
                     unfocusedIndicatorColor = Color.Transparent,
+                    disabledIndicatorColor = Color.Transparent,
                 ),
                 shape = RoundedCornerShape(20.dp),
                 enabled = !recording,
+                readOnly = transcribing,
                 maxLines = 6,
+                trailingIcon = if (recording) null else ({
+                    IconButton(
+                        onClick = {
+                            if (transcribing) {
+                                transcriber.stop()
+                            } else {
+                                val granted = ContextCompat.checkSelfPermission(
+                                    context, Manifest.permission.RECORD_AUDIO,
+                                ) == PackageManager.PERMISSION_GRANTED
+                                if (granted) startTranscribing()
+                                else transcribePermissionLauncher.launch(
+                                    Manifest.permission.RECORD_AUDIO,
+                                )
+                            }
+                        },
+                        enabled = !sending,
+                    ) {
+                        Icon(
+                            imageVector = if (transcribing) Icons.Default.Stop
+                            else Icons.Default.RecordVoiceOver,
+                            contentDescription = if (transcribing) "Stop dictation"
+                            else "Dictate to text",
+                        )
+                    }
+                }),
             )
             Spacer(Modifier.width(6.dp))
 
-            if (draft.isNotBlank() && !recording) {
+            if (draft.isNotBlank() && !recording && !transcribing) {
                 FilledIconButton(
                     onClick = {
                         val text = draft
@@ -281,7 +364,7 @@ private fun ChatComposer(
                 ) {
                     Icon(Icons.Default.Send, contentDescription = "Send")
                 }
-            } else {
+            } else if (!transcribing) {
                 FilledIconButton(
                     onClick = {
                         if (recording) {
@@ -296,7 +379,7 @@ private fun ChatComposer(
                                 recording = true
                                 runCatching { recorder.start() }
                             } else {
-                                permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                                recordPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
                             }
                         }
                     },
@@ -310,6 +393,64 @@ private fun ChatComposer(
             }
         }
     }
+}
+
+private fun mergeTranscript(prefix: String, transcript: String): String {
+    if (transcript.isBlank()) return prefix
+    if (prefix.isBlank()) return transcript
+    return if (prefix.endsWith(' ')) prefix + transcript else "$prefix $transcript"
+}
+
+@Composable
+private fun AudioPlayerRow(
+    isPlaying: Boolean,
+    positionMs: Int,
+    durationMs: Int,
+    tint: Color,
+    onToggle: () -> Unit,
+    onSeek: (Int) -> Unit,
+) {
+    val duration = durationMs.coerceAtLeast(0)
+    val position = positionMs.coerceIn(0, duration)
+    val progress = if (duration > 0) position.toFloat() / duration else 0f
+    val display = if (isPlaying || position > 0) position else duration
+
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.width(220.dp),
+    ) {
+        IconButton(onClick = onToggle, modifier = Modifier.size(36.dp)) {
+            Icon(
+                imageVector = if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+                contentDescription = if (isPlaying) "Pause" else "Play",
+                tint = tint,
+            )
+        }
+        Spacer(Modifier.width(6.dp))
+        Slider(
+            value = progress,
+            onValueChange = { v -> if (duration > 0) onSeek((v * duration).toInt()) },
+            modifier = Modifier.weight(1f),
+            colors = SliderDefaults.colors(
+                thumbColor = tint,
+                activeTrackColor = tint,
+                inactiveTrackColor = tint.copy(alpha = 0.35f),
+            ),
+        )
+        Spacer(Modifier.width(6.dp))
+        Text(
+            text = formatMillis(display),
+            color = tint,
+            style = MaterialTheme.typography.labelSmall,
+        )
+    }
+}
+
+private fun formatMillis(ms: Int): String {
+    val totalSec = (ms / 1000).coerceAtLeast(0)
+    val m = totalSec / 60
+    val s = totalSec % 60
+    return "%d:%02d".format(m, s)
 }
 
 @Composable
