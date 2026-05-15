@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -29,6 +30,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
@@ -37,6 +39,8 @@ import androidx.compose.material.icons.filled.Send
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
@@ -85,6 +89,8 @@ fun ChatScreen(
     val state by viewModel.state.collectAsState()
     val listState = rememberLazyListState()
     val snackbarHost = remember { SnackbarHostState() }
+    var draft by remember { mutableStateOf("") }
+    var historyOpen by remember { mutableStateOf(false) }
 
     LaunchedEffect(state.messages.size, state.messages.lastOrNull()?.content?.length) {
         if (state.messages.isNotEmpty()) {
@@ -115,6 +121,35 @@ fun ChatScreen(
                     IconButton(onClick = { viewModel.newChat() }) {
                         Icon(Icons.Default.Add, contentDescription = "New chat")
                     }
+                    Box {
+                        IconButton(
+                            onClick = { historyOpen = true },
+                            enabled = state.recentPrompts.isNotEmpty(),
+                        ) {
+                            Icon(Icons.Default.History, contentDescription = "Recent prompts")
+                        }
+                        DropdownMenu(
+                            expanded = historyOpen,
+                            onDismissRequest = { historyOpen = false },
+                        ) {
+                            state.recentPrompts.forEach { prompt ->
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            text = prompt,
+                                            maxLines = 2,
+                                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                                            modifier = Modifier.widthIn(max = 280.dp),
+                                        )
+                                    },
+                                    onClick = {
+                                        draft = prompt
+                                        historyOpen = false
+                                    },
+                                )
+                            }
+                        }
+                    }
                     IconButton(onClick = onOpenSettings) {
                         Icon(Icons.Default.Settings, contentDescription = "Settings")
                     }
@@ -125,7 +160,13 @@ fun ChatScreen(
         bottomBar = {
             ChatComposer(
                 sending = state.sending,
-                onSend = { viewModel.sendText(it) },
+                draft = draft,
+                onDraftChange = { draft = it },
+                onSend = {
+                    val text = draft
+                    draft = ""
+                    viewModel.sendText(text)
+                },
                 onSendAudio = { viewModel.sendAudio(it) },
             )
         },
@@ -247,13 +288,14 @@ private fun MessageBubble(
 @Composable
 private fun ChatComposer(
     sending: Boolean,
-    onSend: (String) -> Unit,
+    draft: String,
+    onDraftChange: (String) -> Unit,
+    onSend: () -> Unit,
     onSendAudio: (java.io.File) -> Unit,
 ) {
     val context = LocalContext.current
     val recorder = remember { AudioRecorder(context) }
     val transcriber = remember { SpeechTranscriber(context) }
-    var draft by remember { mutableStateOf("") }
     var recording by remember { mutableStateOf(false) }
     var transcribing by remember { mutableStateOf(false) }
     // While transcribing we replace `draft` with the live partial text; we restore the
@@ -270,10 +312,10 @@ private fun ChatComposer(
         transcribing = true
         transcriber.start(
             onPartial = { partial ->
-                draft = mergeTranscript(draftBeforeTranscribe, partial)
+                onDraftChange(mergeTranscript(draftBeforeTranscribe, partial))
             },
             onFinal = { final ->
-                draft = mergeTranscript(draftBeforeTranscribe, final)
+                onDraftChange(mergeTranscript(draftBeforeTranscribe, final))
             },
             onError = { /* surfaced via end-of-stream; partial draft is preserved */ },
             onEnd = { transcribing = false },
@@ -308,7 +350,7 @@ private fun ChatComposer(
         ) {
             TextField(
                 value = draft,
-                onValueChange = { draft = it },
+                onValueChange = onDraftChange,
                 modifier = Modifier
                     .weight(1f)
                     .heightIn(min = 48.dp, max = 160.dp),
@@ -355,11 +397,7 @@ private fun ChatComposer(
 
             if (draft.isNotBlank() && !recording && !transcribing) {
                 FilledIconButton(
-                    onClick = {
-                        val text = draft
-                        draft = ""
-                        onSend(text)
-                    },
+                    onClick = onSend,
                     enabled = !sending,
                 ) {
                     Icon(Icons.Default.Send, contentDescription = "Send")

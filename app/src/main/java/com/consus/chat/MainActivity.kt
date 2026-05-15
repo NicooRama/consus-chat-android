@@ -61,7 +61,7 @@ private fun AppRoot(factory: ViewModelProvider.Factory) {
 class AppViewModelFactory(private val app: ConsusApp) : ViewModelProvider.Factory {
     @Suppress("UNCHECKED_CAST")
     override fun <T : ViewModel> create(modelClass: Class<T>): T = when (modelClass) {
-        ChatViewModel::class.java -> ChatViewModel(app.api, app.settings) as T
+        ChatViewModel::class.java -> ChatViewModel(app.api, app.settings, app.promptHistory) as T
         SettingsViewModel::class.java -> SettingsViewModel(app.settings) as T
         else -> throw IllegalArgumentException("Unknown ViewModel: ${modelClass.name}")
     }

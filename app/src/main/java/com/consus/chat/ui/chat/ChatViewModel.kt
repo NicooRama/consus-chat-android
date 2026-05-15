@@ -3,6 +3,7 @@ package com.consus.chat.ui.chat
 import android.media.MediaPlayer
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.consus.chat.data.PromptHistoryRepository
 import com.consus.chat.data.SettingsRepository
 import com.consus.chat.data.api.ConsusApi
 import com.consus.chat.data.api.HealthStatus
@@ -50,11 +51,13 @@ data class ChatUiState(
     val sessionId: String = UUID.randomUUID().toString(),
     val health: HealthStatus = HealthStatus.Unknown,
     val audio: AudioPlaybackState = AudioPlaybackState(),
+    val recentPrompts: List<String> = emptyList(),
 )
 
 class ChatViewModel(
     private val api: ConsusApi,
     settingsRepo: SettingsRepository,
+    private val promptHistory: PromptHistoryRepository,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(ChatUiState())
@@ -68,6 +71,12 @@ class ChatViewModel(
         settingsRepo.flow
             .distinctUntilChanged()
             .onEach { refreshHealth() }
+            .launchIn(viewModelScope)
+        // Mirror prompt history into UI state.
+        promptHistory.flow
+            .onEach { history ->
+                _state.value = _state.value.copy(recentPrompts = history)
+            }
             .launchIn(viewModelScope)
     }
 
@@ -92,9 +101,11 @@ class ChatViewModel(
 
     fun sendText(text: String) {
         if (text.isBlank() || _state.value.sending) return
-        val userMsg = Message(role = Role.User, content = text.trim())
+        val trimmed = text.trim()
+        val userMsg = Message(role = Role.User, content = trimmed)
         appendMessage(userMsg)
-        runStream { api.streamText(text.trim(), _state.value.sessionId) }
+        viewModelScope.launch { promptHistory.add(trimmed) }
+        runStream { api.streamText(trimmed, _state.value.sessionId) }
     }
 
     fun sendAudio(file: File) {
