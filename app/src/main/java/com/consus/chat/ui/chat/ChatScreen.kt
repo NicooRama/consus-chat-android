@@ -30,6 +30,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Forum
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Pause
@@ -85,6 +86,7 @@ import kotlinx.coroutines.launch
 fun ChatScreen(
     viewModel: ChatViewModel,
     onOpenSettings: () -> Unit,
+    onOpenHistory: () -> Unit,
 ) {
     val state by viewModel.state.collectAsState()
     val listState = rememberLazyListState()
@@ -120,6 +122,9 @@ fun ChatScreen(
                 actions = {
                     IconButton(onClick = { viewModel.newChat() }) {
                         Icon(Icons.Default.Add, contentDescription = "New chat")
+                    }
+                    IconButton(onClick = onOpenHistory) {
+                        Icon(Icons.Default.Forum, contentDescription = "Chat history")
                     }
                     Box {
                         IconButton(

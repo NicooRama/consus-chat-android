@@ -10,12 +10,16 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
+import androidx.compose.runtime.remember
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
+import androidx.navigation.compose.navigation
 import androidx.navigation.compose.rememberNavController
 import com.consus.chat.ui.chat.ChatScreen
 import com.consus.chat.ui.chat.ChatViewModel
+import com.consus.chat.ui.history.ChatHistoryViewModel
+import com.consus.chat.ui.history.HistoryListScreen
 import com.consus.chat.ui.settings.SettingsScreen
 import com.consus.chat.ui.settings.SettingsViewModel
 import com.consus.chat.ui.theme.ConsusChatTheme
@@ -46,6 +50,7 @@ private fun AppRoot(factory: ViewModelProvider.Factory) {
             ChatScreen(
                 viewModel = vm,
                 onOpenSettings = { nav.navigate("settings") },
+                onOpenHistory = { nav.navigate("history") },
             )
         }
         composable("settings") {
@@ -55,6 +60,26 @@ private fun AppRoot(factory: ViewModelProvider.Factory) {
                 onDone = { nav.popBackStack() },
             )
         }
+        // Nested graph so the ChatHistoryViewModel is scoped to the history flow and
+        // reset whenever the user leaves it.
+        navigation(startDestination = "history/list", route = "history") {
+            composable("history/list") { entry ->
+                val parent = remember(entry) { nav.getBackStackEntry("history") }
+                val vm: ChatHistoryViewModel = viewModel(parent, factory = factory)
+                // Reuse the chat back-stack entry's ViewModel so resuming a session
+                // mutates the same ChatViewModel instance the user returns to.
+                val chatEntry = remember(entry) { nav.getBackStackEntry("chat") }
+                val chatVm: ChatViewModel = viewModel(chatEntry, factory = factory)
+                HistoryListScreen(
+                    viewModel = vm,
+                    onBack = { nav.popBackStack() },
+                    onResume = { sessionId, messages ->
+                        chatVm.resumeSession(sessionId, messages)
+                        nav.popBackStack(route = "chat", inclusive = false)
+                    },
+                )
+            }
+        }
     }
 }
 
@@ -63,6 +88,7 @@ class AppViewModelFactory(private val app: ConsusApp) : ViewModelProvider.Factor
     override fun <T : ViewModel> create(modelClass: Class<T>): T = when (modelClass) {
         ChatViewModel::class.java -> ChatViewModel(app.api, app.settings, app.promptHistory) as T
         SettingsViewModel::class.java -> SettingsViewModel(app.settings) as T
+        ChatHistoryViewModel::class.java -> ChatHistoryViewModel(app.api) as T
         else -> throw IllegalArgumentException("Unknown ViewModel: ${modelClass.name}")
     }
 }

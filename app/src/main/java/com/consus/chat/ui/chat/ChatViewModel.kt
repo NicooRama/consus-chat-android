@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.consus.chat.data.PromptHistoryRepository
 import com.consus.chat.data.SettingsRepository
+import com.consus.chat.data.api.ChatMessageDto
 import com.consus.chat.data.api.ConsusApi
 import com.consus.chat.data.api.HealthStatus
 import com.consus.chat.data.api.StreamEvent
@@ -93,6 +94,29 @@ class ChatViewModel(
         streamJob?.cancel()
         releasePlayer()
         _state.value = ChatUiState()
+    }
+
+    /**
+     * Replace the current conversation with the messages from a previous session.
+     * The backend reconstructs full graph context from its checkpointer keyed by
+     * [sessionId], so any new message sent afterwards continues that thread.
+     */
+    fun resumeSession(sessionId: String, messages: List<ChatMessageDto>) {
+        streamJob?.cancel()
+        releasePlayer()
+        val mapped = messages.map { dto ->
+            Message(
+                role = if (dto.role.equals("user", ignoreCase = true)) Role.User else Role.Assistant,
+                content = dto.content,
+            )
+        }
+        _state.value = _state.value.copy(
+            messages = mapped,
+            sessionId = sessionId,
+            sending = false,
+            error = null,
+            audio = AudioPlaybackState(),
+        )
     }
 
     fun dismissError() {

@@ -26,6 +26,40 @@ import java.util.concurrent.TimeUnit
 data class ChatResponseDto(val response: String, val session_id: String)
 
 @Serializable
+data class SessionSummaryDto(
+    val session_id: String,
+    val title: String,
+    val last_message_at: String,
+    val message_count: Int,
+)
+
+@Serializable
+data class SessionListResponseDto(val sessions: List<SessionSummaryDto>)
+
+@Serializable
+data class ChatMessageDto(
+    val session_id: String,
+    val role: String,
+    val content: String,
+    val trace_name: String = "",
+    val created_at: String,
+)
+
+@Serializable
+data class SessionDetailResponseDto(
+    val session_id: String,
+    val title: String,
+    val messages: List<ChatMessageDto>,
+)
+
+@Serializable
+data class SessionDeleteResponseDto(
+    val session_id: String,
+    val deleted_messages: Int,
+    val checkpoint_cleared: Boolean,
+)
+
+@Serializable
 private data class HealthDto(val status: String = "")
 
 enum class HealthStatus { Unknown, Checking, Ok, Degraded, Unreachable }
@@ -200,6 +234,54 @@ class ConsusApi(private val settingsRepo: SettingsRepository) {
             }
         }
     }
+
+    /** GET /chat/sessions — list every recorded session, newest first. */
+    suspend fun listSessions(): List<SessionSummaryDto> = withContext(Dispatchers.IO) {
+        val s = requireSettings()
+        val req = Request.Builder()
+            .url("${s.baseUrl}/chat/sessions")
+            .header("X-API-Key", s.apiKey)
+            .get()
+            .build()
+        client.newCall(req).execute().use { resp ->
+            val raw = resp.body?.string().orEmpty()
+            if (!resp.isSuccessful) error("HTTP ${resp.code}: $raw")
+            json.decodeFromString(SessionListResponseDto.serializer(), raw).sessions
+        }
+    }
+
+    /** GET /chat/sessions/{id} — full message log for a single session. */
+    suspend fun getSession(sessionId: String): SessionDetailResponseDto = withContext(Dispatchers.IO) {
+        val s = requireSettings()
+        val req = Request.Builder()
+            .url("${s.baseUrl}/chat/sessions/${encodePathSegment(sessionId)}")
+            .header("X-API-Key", s.apiKey)
+            .get()
+            .build()
+        client.newCall(req).execute().use { resp ->
+            val raw = resp.body?.string().orEmpty()
+            if (!resp.isSuccessful) error("HTTP ${resp.code}: $raw")
+            json.decodeFromString(SessionDetailResponseDto.serializer(), raw)
+        }
+    }
+
+    /** DELETE /chat/sessions/{id} — remove all messages and clear the LangGraph checkpoint. */
+    suspend fun deleteSession(sessionId: String): SessionDeleteResponseDto = withContext(Dispatchers.IO) {
+        val s = requireSettings()
+        val req = Request.Builder()
+            .url("${s.baseUrl}/chat/sessions/${encodePathSegment(sessionId)}")
+            .header("X-API-Key", s.apiKey)
+            .delete()
+            .build()
+        client.newCall(req).execute().use { resp ->
+            val raw = resp.body?.string().orEmpty()
+            if (!resp.isSuccessful) error("HTTP ${resp.code}: $raw")
+            json.decodeFromString(SessionDeleteResponseDto.serializer(), raw)
+        }
+    }
+
+    private fun encodePathSegment(value: String): String =
+        java.net.URLEncoder.encode(value, "UTF-8").replace("+", "%20")
 
     private fun parseEvent(type: String, data: String): StreamEvent? = when (type) {
         "phase" -> StreamEvent.Phase(decodeText(data))
