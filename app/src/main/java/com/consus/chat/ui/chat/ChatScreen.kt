@@ -73,11 +73,13 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.consus.chat.audio.AudioRecorder
 import com.consus.chat.audio.SpeechTranscriber
 import com.consus.chat.data.api.HealthStatus
+import com.consus.chat.ui.theme.ConsusChatTheme
 import dev.jeziellago.compose.markdowntext.MarkdownText
 import kotlinx.coroutines.launch
 
