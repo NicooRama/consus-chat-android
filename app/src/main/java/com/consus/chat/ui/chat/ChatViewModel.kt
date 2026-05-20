@@ -9,6 +9,7 @@ import com.consus.chat.data.api.ChatMessageDto
 import com.consus.chat.data.api.ConsusApi
 import com.consus.chat.data.api.HealthStatus
 import com.consus.chat.data.api.StreamEvent
+import com.consus.chat.data.api.UiBlockDto
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -36,6 +37,8 @@ data class Message(
     val audioPath: String? = null,
     /** Duration of the recorded audio in milliseconds, captured at send time. */
     val audioDurationMs: Int = 0,
+    /** Structured UI blocks streamed alongside the answer (e.g. cards). */
+    val uiBlocks: List<UiBlockDto> = emptyList(),
 )
 
 data class AudioPlaybackState(
@@ -281,6 +284,9 @@ class ChatViewModel(
                         }
                         is StreamEvent.Token -> updateMessage(placeholder.id) {
                             it.copy(content = it.content + event.text, phase = null)
+                        }
+                        is StreamEvent.UiBlocks -> updateMessage(placeholder.id) {
+                            it.copy(uiBlocks = it.uiBlocks + event.blocks, phase = null)
                         }
                         is StreamEvent.Error -> {
                             updateMessage(placeholder.id) {

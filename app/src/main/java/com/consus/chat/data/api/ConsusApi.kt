@@ -11,6 +11,7 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
 import okhttp3.MultipartBody
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -67,9 +68,19 @@ enum class HealthStatus { Unknown, Checking, Ok, Degraded, Unreachable }
 sealed class StreamEvent {
     data class Phase(val text: String) : StreamEvent()
     data class Token(val text: String) : StreamEvent()
+    data class UiBlocks(val blocks: List<UiBlockDto>) : StreamEvent()
     data class Error(val text: String) : StreamEvent()
     data object Done : StreamEvent()
 }
+
+@Serializable
+data class UiBlockDto(
+    val component: String,
+    val props: JsonObject = JsonObject(emptyMap()),
+)
+
+@Serializable
+private data class UiBlocksPayloadDto(val blocks: List<UiBlockDto> = emptyList())
 
 @Serializable
 private data class SsePayload(val text: String = "")
@@ -286,9 +297,17 @@ class ConsusApi(private val settingsRepo: SettingsRepository) {
     private fun parseEvent(type: String, data: String): StreamEvent? = when (type) {
         "phase" -> StreamEvent.Phase(decodeText(data))
         "token" -> StreamEvent.Token(decodeText(data))
+        "ui_blocks" -> decodeUiBlocks(data)?.let { StreamEvent.UiBlocks(it) }
         "error" -> StreamEvent.Error(decodeText(data).ifBlank { "Stream error" })
         "done" -> StreamEvent.Done
         else -> null
+    }
+
+    private fun decodeUiBlocks(data: String): List<UiBlockDto>? {
+        if (data.isBlank()) return null
+        return runCatching {
+            json.decodeFromString(UiBlocksPayloadDto.serializer(), data).blocks
+        }.onFailure { Log.w(TAG, "ui_blocks parse failed: $data", it) }.getOrNull()
     }
 
     private fun decodeText(data: String): String {
