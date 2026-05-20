@@ -96,7 +96,10 @@ class ChatViewModel(
     fun newChat() {
         streamJob?.cancel()
         releasePlayer()
-        _state.value = ChatUiState()
+        _state.value = ChatUiState(
+            health = _state.value.health,
+            recentPrompts = _state.value.recentPrompts,
+        )
     }
 
     /**
@@ -111,6 +114,7 @@ class ChatViewModel(
             Message(
                 role = if (dto.role.equals("user", ignoreCase = true)) Role.User else Role.Assistant,
                 content = dto.content,
+                uiBlocks = dto.blocks.orEmpty(),
             )
         }
         _state.value = _state.value.copy(

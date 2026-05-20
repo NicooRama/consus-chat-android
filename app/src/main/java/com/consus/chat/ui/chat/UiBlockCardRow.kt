@@ -18,7 +18,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import coil.compose.AsyncImage
 import com.consus.chat.data.api.UiBlockDto
 import com.consus.chat.ui.theme.ConsusChatTheme
 import kotlinx.serialization.Serializable
@@ -49,7 +48,7 @@ fun UiBlockCardRow(block: UiBlockDto, modifier: Modifier = Modifier) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (!props.icon.isNullOrBlank()) {
-                AsyncImage(
+                PreviewSafeAsyncImage(
                     model = props.icon,
                     contentDescription = null,
                     contentScale = ContentScale.Fit,

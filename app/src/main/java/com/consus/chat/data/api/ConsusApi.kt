@@ -44,6 +44,7 @@ data class ChatMessageDto(
     val content: String,
     val trace_name: String = "",
     val created_at: String,
+    val blocks: List<UiBlockDto>? = null,
 )
 
 @Serializable
