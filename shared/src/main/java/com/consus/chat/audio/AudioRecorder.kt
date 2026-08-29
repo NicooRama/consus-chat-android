@@ -34,6 +34,16 @@ class AudioRecorder(private val context: Context) {
         return file
     }
 
+    /**
+     * Peak amplitude (0..32767) since the previous call, or 0 when not recording.
+     * Reading resets the peak, so poll it at a steady interval to get a usable signal.
+     */
+    fun maxAmplitude(): Int = try {
+        recorder?.maxAmplitude ?: 0
+    } catch (_: IllegalStateException) {
+        0
+    }
+
     /** Stop recording. Returns the file if recording produced any audio. */
     fun stop(): File? {
         val rec = recorder ?: return null

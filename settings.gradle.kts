@@ -22,4 +22,6 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "ConsusChat"
+include(":shared")
 include(":app")
+include(":wear")

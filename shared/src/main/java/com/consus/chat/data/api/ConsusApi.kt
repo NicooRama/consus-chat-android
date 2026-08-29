@@ -86,6 +86,9 @@ private data class UiBlocksPayloadDto(val blocks: List<UiBlockDto> = emptyList()
 @Serializable
 private data class SsePayload(val text: String = "")
 
+@Serializable
+private data class ErrorDetailDto(val detail: String = "")
+
 private const val TAG = "ConsusApi"
 
 class ConsusApi(private val settingsRepo: SettingsRepository) {
@@ -209,7 +212,7 @@ class ConsusApi(private val settingsRepo: SettingsRepository) {
         client.newCall(req).execute().use { resp ->
             if (!resp.isSuccessful) {
                 val errBody = resp.body?.string().orEmpty()
-                error("HTTP ${resp.code}: $errBody")
+                error(errorMessage(resp.code, errBody))
             }
             val stream = resp.body?.byteStream() ?: error("Empty response body")
             val reader = BufferedReader(InputStreamReader(stream, Charsets.UTF_8))
@@ -290,6 +293,18 @@ class ConsusApi(private val settingsRepo: SettingsRepository) {
             if (!resp.isSuccessful) error("HTTP ${resp.code}: $raw")
             json.decodeFromString(SessionDeleteResponseDto.serializer(), raw)
         }
+    }
+
+    /**
+     * FastAPI reports refusals as `{"detail": "..."}`. Surfacing that sentence instead of
+     * the raw body is what lets the watch show "No se detectó voz en el audio" rather
+     * than a wall of JSON.
+     */
+    private fun errorMessage(code: Int, body: String): String {
+        val detail = runCatching {
+            json.decodeFromString(ErrorDetailDto.serializer(), body).detail
+        }.getOrDefault("")
+        return if (detail.isNotBlank()) detail else "HTTP $code: $body"
     }
 
     private fun encodePathSegment(value: String): String =

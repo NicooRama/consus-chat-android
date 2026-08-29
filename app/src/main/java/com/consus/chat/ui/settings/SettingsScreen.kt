@@ -11,6 +11,8 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -75,8 +77,21 @@ fun SettingsScreen(
             ) {
                 Text("Save")
             }
+            OutlinedButton(
+                onClick = { viewModel.syncToWatch() },
+                enabled = !state.syncing && state.baseUrl.isNotBlank() && state.apiKey.isNotBlank(),
+            ) {
+                Text(if (state.syncing) "Sending…" else "Send to watch")
+            }
+            state.watchSync?.let {
+                Text(it, style = MaterialTheme.typography.bodySmall)
+            }
             Text(
                 "Defaults to https://kaizenrecord.com/consus-ai/api. For local dev on the Android emulator, use http://10.0.2.2:8000.",
+            )
+            Text(
+                "Saving also pushes these values to the Consus watch app over the Wear Data Layer.",
+                style = MaterialTheme.typography.bodySmall,
             )
         }
     }

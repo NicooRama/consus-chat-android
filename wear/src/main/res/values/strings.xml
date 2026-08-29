@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Consus</string>
+    <string name="tap_to_speak">Tocá para hablar</string>
+    <string name="listening">Escuchando…</string>
+    <string name="tap_to_send">Tocá para enviar</string>
+    <string name="thinking">Pensando…</string>
+    <string name="speaking">Respondiendo…</string>
+    <string name="mic">Micrófono</string>
+    <string name="stop">Detener</string>
+    <string name="settings">Ajustes</string>
+    <string name="not_configured">Abrí Consus Chat en el teléfono y tocá «Send to watch».</string>
+    <string name="mic_permission_required">Falta el permiso de micrófono.</string>
+</resources>
