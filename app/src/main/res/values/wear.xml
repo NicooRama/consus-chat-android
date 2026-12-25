@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!--
+      Advertised over the Data Layer so the watch can tell whether the phone it is paired
+      with actually runs a build that can relay audio, instead of opening a channel into
+      a version that will never answer. Must match AudioRelay.CAPABILITY.
+    -->
+    <string-array name="android_wear_capabilities">
+        <item>consus_audio_relay</item>
+    </string-array>
+</resources>

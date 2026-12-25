@@ -11,4 +11,6 @@
     <string name="settings">Ajustes</string>
     <string name="not_configured">Abrí Consus Chat en el teléfono y tocá «Send to watch».</string>
     <string name="mic_permission_required">Falta el permiso de micrófono.</string>
+    <string name="route_phone">Audio por el teléfono</string>
+    <string name="route_direct">Audio desde el reloj</string>
 </resources>

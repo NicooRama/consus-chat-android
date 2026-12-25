@@ -31,6 +31,7 @@ import androidx.wear.compose.navigation.rememberSwipeDismissableNavController
 import com.consus.chat.audio.AudioRecorder
 import com.consus.chat.audio.SpeechTranscriber
 import com.consus.chat.wear.speech.Speaker
+import com.consus.chat.wear.sync.AudioTurnSender
 import com.consus.chat.wear.ui.VoiceScreen
 import com.consus.chat.wear.ui.WatchSettingsScreen
 import com.consus.chat.wear.ui.theme.ConsusWatchTheme
@@ -148,6 +149,7 @@ class WearViewModelFactory(private val app: WearApp) : ViewModelProvider.Factory
     override fun <T : ViewModel> create(modelClass: Class<T>): T = when (modelClass) {
         VoiceViewModel::class.java -> VoiceViewModel(
             api = app.api,
+            audioTurns = AudioTurnSender(app, app.api),
             settings = app.settings,
             prefs = app.prefs,
             recorder = AudioRecorder(app),

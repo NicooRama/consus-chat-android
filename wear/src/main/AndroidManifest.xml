@@ -31,8 +31,9 @@
             android:name="com.google.android.wearable"
             android:required="false" />
 
-        <!-- The watch talks to the backend over its own connection (Wi-Fi / LTE / the
-             Bluetooth internet proxy), so it works without the phone app running. -->
+        <!-- Still standalone: a recorded turn is handed to the phone when one is nearby
+             (see AudioRelay), but everything falls back to the watch's own connection,
+             so the app works with the phone off. -->
         <meta-data
             android:name="com.google.android.wearable.standalone"
             android:value="true" />

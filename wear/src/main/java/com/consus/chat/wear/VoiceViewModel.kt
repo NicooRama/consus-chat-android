@@ -14,6 +14,8 @@ import com.consus.chat.sync.SettingsSync
 import com.consus.chat.wear.data.SttMode
 import com.consus.chat.wear.data.WearPrefs
 import com.consus.chat.wear.speech.Speaker
+import com.consus.chat.wear.sync.AudioTurnSender
+import com.consus.chat.wear.sync.TurnRoute
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -36,6 +38,8 @@ data class VoiceUiState(
     val blocks: List<UiBlockDto> = emptyList(),
     val sttMode: SttMode = SttMode.OnDevice,
     val activeMode: SttMode = SttMode.OnDevice,
+    /** Set once per backend-transcription turn, as soon as the route is settled. */
+    val route: TurnRoute? = null,
     val autoStopOnSilence: Boolean = true,
     val baseUrl: String = "",
     val configured: Boolean = false,
@@ -50,6 +54,7 @@ data class VoiceUiState(
  */
 class VoiceViewModel(
     private val api: ConsusApi,
+    private val audioTurns: AudioTurnSender,
     private val settings: SettingsRepository,
     private val prefs: WearPrefs,
     private val recorder: AudioRecorder,
@@ -243,6 +248,7 @@ class VoiceViewModel(
         _state.value = current.copy(
             stage = Stage.Listening,
             activeMode = activeMode,
+            route = null,
             transcript = "",
             answer = "",
             blocks = emptyList(),
@@ -402,7 +408,10 @@ class VoiceViewModel(
     private fun sendAudio(file: File) {
         streamJob?.cancel()
         streamJob = viewModelScope.launch {
-            collectStream(api.streamAudio(file, sessionId)) { file.delete() }
+            val events = audioTurns.stream(file, sessionId) { route ->
+                _state.value = _state.value.copy(route = route)
+            }
+            collectStream(events) { file.delete() }
         }
     }
 

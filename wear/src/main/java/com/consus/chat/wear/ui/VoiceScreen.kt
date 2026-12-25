@@ -31,6 +31,7 @@ import com.consus.chat.wear.R
 import com.consus.chat.wear.Stage
 import com.consus.chat.wear.VoiceUiState
 import com.consus.chat.wear.data.SttMode
+import com.consus.chat.wear.sync.TurnRoute
 
 /**
  * The whole watch app in one screen: a status line, one big button, and whatever the
@@ -77,6 +78,22 @@ fun VoiceScreen(
                         textAlign = TextAlign.Center,
                         color = MaterialTheme.colors.primary,
                         style = MaterialTheme.typography.caption2,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
+
+            // Which way the recording went out. Only ever set on a backend-transcription
+            // turn, and worth showing: the two routes have very different latency, so
+            // "why was that slow" is answerable at a glance.
+            state.route?.let { route ->
+                item {
+                    Text(
+                        text = stringResource(
+                            if (route == TurnRoute.Phone) R.string.route_phone else R.string.route_direct
+                        ),
+                        textAlign = TextAlign.Center,
+                        style = MaterialTheme.typography.caption3,
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }

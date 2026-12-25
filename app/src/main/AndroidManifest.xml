@@ -33,5 +33,20 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- Runs the backend call on behalf of the watch: over Bluetooth the phone
+             uploading the recording is far quicker than the watch doing it through
+             the Bluetooth internet proxy. -->
+        <service
+            android:name=".sync.AudioRelayService"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="com.google.android.gms.wearable.CHANNEL_EVENT" />
+                <data
+                    android:host="*"
+                    android:pathPrefix="/consus/audio-turn"
+                    android:scheme="wear" />
+            </intent-filter>
+        </service>
     </application>
 </manifest>
